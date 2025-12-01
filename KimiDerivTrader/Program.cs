@@ -12,6 +12,8 @@ namespace KimiDerivTrader
         private static IConfigurationRoot? _config;
         private static AppSettings? _appSettings;
         private static TelegramNotificationService? _telegramService;
+        private static Signal? _activeSignal;
+        private static List<Candle> _latestCandles = new();
 
         private static async Task Main()
         {
@@ -26,13 +28,16 @@ namespace KimiDerivTrader
             Console.WriteLine("V-75 Signal Bot starting…");
             Log.Logger = new LoggerConfiguration()
                 .WriteTo.Console()
-                .WriteTo.File("logs/signals-.txt", rollingInterval: RollingInterval.Day) // Remove 'Serilog.' prefix
+                .WriteTo.File("logs/signals-.txt", rollingInterval: RollingInterval.Day)
                 .CreateLogger();
 
             _telegramService = new TelegramNotificationService(
                 _appSettings.Telegram.BotToken,
                 _appSettings.Telegram.PublicChannelId
             );
+
+            // Start early-exit monitor
+            _ = Task.Run(async () => await MonitorEarlyExit());
 
             await ConnectDeriv();
         }
@@ -67,10 +72,55 @@ namespace KimiDerivTrader
                 Close = c.Close
             }).OrderBy(x => x.Time).ToList();
 
+            // Store latest candles for early-exit monitor
+            _latestCandles = candles;
+
             var signal = SignalEngine.Evaluate(candles, _appSettings.SignalSettings.Symbol);
             if (signal == null) return;
 
+            _activeSignal = signal;
             await _telegramService.SendSignalAsync(signal, _appSettings.SignalSettings.Symbol);
+        }
+
+        private static async Task MonitorEarlyExit()
+        {
+            while (true)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(15));
+
+                if (_activeSignal == null || _latestCandles.Count == 0 || _appSettings == null || _telegramService == null)
+                    continue;
+
+                var last = _latestCandles.Last();
+                bool earlyExit = false;
+                string reason = "";
+
+                if (_activeSignal.Direction == PutCall.Put)
+                {
+                    // Check if price moves against PUT (price goes UP past barrier)
+                    if (last.Close >= _activeSignal.Barrier)
+                    {
+                        earlyExit = true;
+                        reason = $"PUT signal invalidated: Price {last.Close:F2} crossed barrier {_activeSignal.Barrier:F2}";
+                    }
+                }
+                else if (_activeSignal.Direction == PutCall.Call)
+                {
+                    // Check if price moves against CALL (price goes DOWN past barrier)
+                    if (last.Close <= _activeSignal.Barrier)
+                    {
+                        earlyExit = true;
+                        reason = $"CALL signal invalidated: Price {last.Close:F2} crossed barrier {_activeSignal.Barrier:F2}";
+                    }
+                }
+
+                if (earlyExit)
+                {
+                    Log.Warning("Early exit detected: {Reason}", reason);
+                    await _telegramService.SendEarlyExitWarningAsync(reason);
+                    _activeSignal = null; // Clear active signal
+                }
+            }
         }
     }
 }

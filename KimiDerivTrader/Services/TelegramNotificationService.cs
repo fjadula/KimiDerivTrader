@@ -1,44 +1,53 @@
 ﻿using System.Threading.Tasks;
 using Telegram.Bot;
+using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
-using Telegram.Bot.Requests; // Add this using directive
 using KimiDerivTrader.Models;
 
 namespace KimiDerivTrader.Services
 {
     public class TelegramNotificationService
     {
-        private readonly TelegramBotClient _botClient;
-        private readonly string _chatId;
+        private readonly TelegramBotClient _bot;
+        private readonly string _channelId;
 
-        public TelegramNotificationService(string botToken, string chatId)
+        public TelegramNotificationService(string botToken, string channelId)
         {
-            _botClient = new TelegramBotClient(botToken);
-            _chatId = chatId;
+            _bot = new TelegramBotClient(botToken);
+            _channelId = channelId;
         }
 
         public async Task SendSignalAsync(Signal signal, string symbol)
         {
-            string pretty = AssetNameCleaner.CleanAssetName(symbol);
-            string text = signal.Direction == PutCall.Put
-                ? $"🔴 *{pretty} PUT SIGNAL* 🔴\n"
-                : $"🟢 *{pretty} CALL SIGNAL* 🟢\n";
+            var msg = $"🔔 **{signal.Direction.ToString().ToUpper()} Signal**\n" +
+                      $"Symbol: {symbol}\n" +
+                      $"Entry: {signal.EntrySpot:F2}\n" +
+                      $"Barrier: {signal.Barrier:F2}\n" +
+                      $"ATR: {signal.ATR:F4}\n" +
+                      $"Score: {signal.Score:P0}";
 
-            text += $"Entry spot: {signal.EntrySpot:F1}\n" +
-                    $"Barrier   : {signal.Barrier:F1}\n" +
-                    $"Expiry    : 1 hour\n" +
-                    $"ATR(1h)   : {signal.ATR:F1}\n" +
-                    $"Confidence: {signal.Score:P0}";
-
-            var request = new SendMessageRequest
+            var request = new Telegram.Bot.Requests.SendMessageRequest
             {
-                ChatId = new Telegram.Bot.Types.ChatId(_chatId),
-                Text = text,
+                ChatId = new ChatId(_channelId),
+                Text = msg,
                 ParseMode = ParseMode.Markdown
             };
-            await _botClient.SendRequest(request);
 
-            System.Console.WriteLine($"SENT: {text}");
+            await _bot.SendRequest(request);
+        }
+
+        public async Task SendEarlyExitWarningAsync(string reason)
+        {
+            var msg = $"⚠️ **EARLY EXIT WARNING**\n{reason}";
+
+            var request = new Telegram.Bot.Requests.SendMessageRequest
+            {
+                ChatId = new ChatId(_channelId),
+                Text = msg,
+                ParseMode = ParseMode.Markdown
+            };
+
+            await _bot.SendRequest(request);
         }
     }
 }

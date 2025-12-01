@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using Websocket.Client;
 using Newtonsoft.Json;
+using Serilog;
 using KimiDerivTrader.Models;
 
 namespace KimiDerivTrader.Services
@@ -21,7 +22,33 @@ namespace KimiDerivTrader.Services
 
         public async Task ConnectAndSubscribe()
         {
-            using var ws = new WebsocketClient(new Uri(_wsUrl));
+            var ws = new WebsocketClient(new Uri(_wsUrl))
+            {
+                ReconnectTimeout = TimeSpan.FromSeconds(30)
+            };
+
+            ws.ReconnectionHappened.Subscribe(info =>
+            {
+                Log.Warning("WebSocket reconnection happened: {Type}", info.Type);
+                
+                // Resubscribe after reconnection
+                var sub = JsonConvert.SerializeObject(new
+                {
+                    ticks_history = _symbol,
+                    style = "candles",
+                    granularity = 60,
+                    count = 500,
+                    subscribe = 1
+                });
+                ws.Send(sub);
+                Log.Information("Resubscribed to {Symbol} after reconnection", _symbol);
+            });
+
+            ws.DisconnectionHappened.Subscribe(info =>
+            {
+                Log.Error("WebSocket disconnected: {Type}, Reason: {Reason}", info.Type, info.CloseStatus);
+            });
+
             ws.MessageReceived.Subscribe(async msg => 
             {
                 if (msg.Text != null)
@@ -42,7 +69,8 @@ namespace KimiDerivTrader.Services
             });
             
             ws.Send(sub);
-            Console.WriteLine($"Subscribed to {_symbol}");
+            Log.Information("Subscribed to {Symbol}", _symbol);
+            
             await Task.Delay(-1); // run forever
         }
     }

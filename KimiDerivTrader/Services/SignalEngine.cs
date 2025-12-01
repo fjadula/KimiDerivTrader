@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using KimiDerivTrader.Models;
@@ -6,6 +7,8 @@ namespace KimiDerivTrader.Services
 {
     public static class SignalEngine
     {
+        private static DateTime _lastSignalTime = DateTime.MinValue;
+
         public static Signal? Evaluate(List<Candle> candles, string symbol)
         {
             var (ema20, slope) = TechnicalAnalysis.EMA20_Slope(candles, 15);
@@ -24,10 +27,12 @@ namespace KimiDerivTrader.Services
             bool nearSupport = System.Math.Abs(last.Close - dailyS) <= 0.8 * atr1h;
             bool barrierCallOk = dailyS - last.Close <= 0 && last.Close <= dailyS + atr1h;
 
+            Signal? signal = null;
+
             // PUT logic
             if (belowEMA && bearSlope && nearResist && barrierPutOk)
             {
-                return new Signal
+                signal = new Signal
                 {
                     Direction = PutCall.Put,
                     EntrySpot = last.Close,
@@ -36,11 +41,10 @@ namespace KimiDerivTrader.Services
                     Score = 0.62
                 };
             }
-
             // CALL logic (mirror)
-            if (aboveEMA && bullSlope && nearSupport && barrierCallOk)
+            else if (aboveEMA && bullSlope && nearSupport && barrierCallOk)
             {
-                return new Signal
+                signal = new Signal
                 {
                     Direction = PutCall.Call,
                     EntrySpot = last.Close,
@@ -50,7 +54,17 @@ namespace KimiDerivTrader.Services
                 };
             }
 
-            return null;
+            // Apply throttling
+            if (signal != null)
+            {
+                if (DateTime.UtcNow - _lastSignalTime < TimeSpan.FromMinutes(120))
+                {
+                    return null; // Throttle signal
+                }
+                _lastSignalTime = DateTime.UtcNow;
+            }
+
+            return signal;
         }
     }
 }

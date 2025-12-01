@@ -10,9 +10,40 @@ namespace KimiDerivTrader.Services
         {
             int n = 20;
             var agg = Aggregate(c, minutes);
-            var ema = agg.Skip(agg.Count - n).Average(x => x.Close);
-            var prev = agg.Skip(agg.Count - n - 1).Take(n).Average(x => x.Close);
-            return (ema, (ema - prev) / (minutes * n));
+            
+            // Calculate real EMA (not SMA)
+            var ema = CalculateEMA(agg.Select(x => x.Close).ToList(), n);
+            var emaValues = ema.TakeLast(2).ToList();
+            
+            if (emaValues.Count < 2)
+                return (0, 0);
+            
+            double currentEMA = emaValues[1];
+            double previousEMA = emaValues[0];
+            
+            return (currentEMA, (currentEMA - previousEMA) / (minutes * n));
+        }
+
+        private static List<double> CalculateEMA(List<double> prices, int period)
+        {
+            if (prices.Count < period)
+                return new List<double>();
+
+            var ema = new List<double>();
+            double multiplier = 2.0 / (period + 1);
+            
+            // First EMA value is SMA
+            double sma = prices.Take(period).Average();
+            ema.Add(sma);
+            
+            // Calculate EMA for remaining values
+            for (int i = period; i < prices.Count; i++)
+            {
+                double currentEMA = (prices[i] - ema.Last()) * multiplier + ema.Last();
+                ema.Add(currentEMA);
+            }
+            
+            return ema;
         }
 
         public static double ATR(List<Candle> c, int minutes, int period)
