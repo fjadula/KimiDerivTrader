@@ -1,6 +1,7 @@
 ﻿using System.Threading.Tasks;
 using Telegram.Bot;
 using Telegram.Bot.Types.Enums;
+using Telegram.Bot.Requests; // Add this using directive
 using KimiDerivTrader.Models;
 
 namespace KimiDerivTrader.Services
@@ -29,12 +30,14 @@ namespace KimiDerivTrader.Services
                     $"ATR(1h)   : {signal.ATR:F1}\n" +
                     $"Confidence: {signal.Score:P0}";
 
-            await _botClient.SendTextMessageAsync(
-                chatId: _chatId,
-                text: text,
-                parseMode: ParseMode.Markdown
-            );
-            
+            var request = new SendMessageRequest
+            {
+                ChatId = new Telegram.Bot.Types.ChatId(_chatId),
+                Text = text,
+                ParseMode = ParseMode.Markdown
+            };
+            await _botClient.SendRequest(request);
+
             System.Console.WriteLine($"SENT: {text}");
         }
     }

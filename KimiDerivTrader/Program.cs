@@ -1,9 +1,5 @@
 ﻿using Microsoft.Extensions.Configuration;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
 using Serilog;
-using Serilog.Events;
 using Newtonsoft.Json;
 using KimiDerivTrader.Configuration;
 using KimiDerivTrader.Models;
@@ -30,7 +26,7 @@ namespace KimiDerivTrader
             Console.WriteLine("V-75 Signal Bot starting…");
             Log.Logger = new LoggerConfiguration()
                 .WriteTo.Console()
-                .WriteTo.File("logs/signals-.txt", rollingInterval: RollingInterval.Day)
+                .WriteTo.File("logs/signals-.txt", rollingInterval: RollingInterval.Day) // Remove 'Serilog.' prefix
                 .CreateLogger();
 
             _telegramService = new TelegramNotificationService(
