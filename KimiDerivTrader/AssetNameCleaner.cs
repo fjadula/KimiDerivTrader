@@ -158,10 +158,10 @@
         ["RDBEAR"] = "Range Break Bear"
     };
 
-    public static string CleanAssetName(string rawName)
-    {
-        if (string.IsNullOrWhiteSpace(rawName))
-            return rawName;
+        public static string CleanAssetName(string rawName)
+        {
+            if (string.IsNullOrWhiteSpace(rawName))
+                return rawName;
 
         return AssetNameMap.TryGetValue(rawName, out var cleaned)
             ? cleaned
